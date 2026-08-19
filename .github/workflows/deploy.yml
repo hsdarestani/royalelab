@@ -1,0 +1,46 @@
+name: Deploy Royale Lab Demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install SSH tools
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+
+      - name: Deploy static site
+        env:
+          HOST: ${{ secrets.HOST }}
+          PASS: ${{ secrets.PASS }}
+        run: |
+          sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no root@$HOST "mkdir -p /var/www/royalelab.smarbiz.sbs"
+          sshpass -p "$PASS" scp -o StrictHostKeyChecking=no index.html root@$HOST:/var/www/royalelab.smarbiz.sbs/index.html
+          sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no root@$HOST 'bash -s' <<'EOF'
+          set -e
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y nginx certbot python3-certbot-nginx
+          cat >/etc/nginx/sites-available/royalelab.smarbiz.sbs <<'NGINX'
+          server {
+              listen 80;
+              listen [::]:80;
+              server_name royalelab.smarbiz.sbs;
+              root /var/www/royalelab.smarbiz.sbs;
+              index index.html;
+              location / { try_files $uri $uri/ /index.html; }
+          }
+          NGINX
+          ln -sf /etc/nginx/sites-available/royalelab.smarbiz.sbs /etc/nginx/sites-enabled/royalelab.smarbiz.sbs
+          rm -f /etc/nginx/sites-enabled/default
+          nginx -t
+          systemctl enable --now nginx
+          systemctl reload nginx
+          certbot --nginx -d royalelab.smarbiz.sbs --non-interactive --agree-tos --register-unsafely-without-email --redirect || true
+          systemctl reload nginx
+          EOF

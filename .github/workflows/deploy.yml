@@ -21,7 +21,7 @@ jobs:
           PASS: ${{ secrets.PASS }}
         run: |
           sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no root@$HOST "mkdir -p /var/www/royalelab.smarbiz.sbs"
-          sshpass -p "$PASS" scp -o StrictHostKeyChecking=no index.html root@$HOST:/var/www/royalelab.smarbiz.sbs/index.html
+          sshpass -p "$PASS" scp -o StrictHostKeyChecking=no index.html styles.css app.js root@$HOST:/var/www/royalelab.smarbiz.sbs/
           sshpass -p "$PASS" ssh -o StrictHostKeyChecking=no root@$HOST 'bash -s' <<'EOF'
           set -e
           apt-get update
@@ -33,7 +33,16 @@ jobs:
               server_name royalelab.smarbiz.sbs;
               root /var/www/royalelab.smarbiz.sbs;
               index index.html;
-              location / { try_files $uri $uri/ /index.html; }
+
+              location / {
+                  try_files $uri $uri/ /index.html;
+              }
+
+              location ~* \.(css|js|jpg|jpeg|png|webp|svg|ico)$ {
+                  expires 1h;
+                  add_header Cache-Control "public, max-age=3600";
+                  try_files $uri =404;
+              }
           }
           NGINX
           ln -sf /etc/nginx/sites-available/royalelab.smarbiz.sbs /etc/nginx/sites-enabled/royalelab.smarbiz.sbs
